@@ -53,6 +53,7 @@ def test_import_and_generate_subscriptions(
         "attachment; filename=default; filename*=UTF-8''default"
     )
     document = yaml.safe_load(clash.text)
+    assert document["unified-delay"] is True
     assert document["proxies"][0]["type"] == "vless"
     assert "flow" not in document["proxies"][0]
     assert document["proxies"][0]["reality-opts"]["public-key"] == "public-key"

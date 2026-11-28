@@ -412,7 +412,12 @@ def generate_clash(db: Session, subscription: Subscription) -> GeneratedSubscrip
     rules = [*managed_rules, *subscription_rules]
     if not any(rule.strip().upper().startswith("MATCH,") for rule in rules):
         rules.append(f"MATCH,{group_name}")
-    document = {"proxies": proxies, "proxy-groups": proxy_groups, "rules": rules}
+    document = {
+        "unified-delay": True,
+        "proxies": proxies,
+        "proxy-groups": proxy_groups,
+        "rules": rules,
+    }
     if any(rule.strip().upper().startswith("GEOSITE,") for rule in rules):
         # category-* sets are absent from many lite databases. Use the full dataset.
         document.update(
