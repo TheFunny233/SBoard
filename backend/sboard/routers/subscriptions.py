@@ -185,15 +185,18 @@ def _subscription_response(
     content: str,
     etag: str,
     media_type: str,
-    subscription_name: str,
+    subscription: Subscription,
     extension: str,
     if_none_match: str | None,
 ) -> Response:
     headers = {
         "ETag": f'"{etag}"',
         "Cache-Control": "no-store",
-        "Content-Disposition": _content_disposition(subscription_name, extension),
+        "Content-Disposition": _content_disposition(subscription.name, extension),
     }
+    update_hours = (subscription.config_json or {}).get("profile_update_interval_hours")
+    if update_hours is not None:
+        headers["Profile-Update-Interval"] = str(update_hours)
     if if_none_match and if_none_match.strip('"') == etag:
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
     return PlainTextResponse(content=content, media_type=media_type, headers=headers)
@@ -239,7 +242,7 @@ def public_clash_subscription(
         content=generated.content,
         etag=generated.etag,
         media_type="text/yaml",
-        subscription_name=subscription.name,
+        subscription=subscription,
         # Clash Verge uses the response filename as the profile's display
         # name, so keep it identical to the name configured in SBoard.
         extension="",
@@ -261,7 +264,7 @@ def public_v2ray_subscription(
         content=generated.content,
         etag=generated.etag,
         media_type="text/plain",
-        subscription_name=subscription.name,
+        subscription=subscription,
         extension=".txt",
         if_none_match=if_none_match,
     )

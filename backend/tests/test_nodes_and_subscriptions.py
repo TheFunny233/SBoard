@@ -1,5 +1,6 @@
 import base64
 
+import pytest
 import yaml
 from fastapi.testclient import TestClient
 
@@ -84,6 +85,52 @@ def test_import_and_generate_subscriptions(
         f"/subscribe/clash/{token}", headers={"If-None-Match": clash.headers["etag"]}
     )
     assert cached.status_code == 304
+
+
+def test_subscription_update_interval_is_sent_in_response_headers(
+    client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    created = client.post(
+        "/api/v1/subscriptions",
+        headers=admin_headers,
+        json={"name": "scheduled", "config": {"profile_update_interval_hours": 24}},
+    )
+    assert created.status_code == 201
+    data = created.json()
+    admin_url = f"/api/v1/subscriptions/{data['subscription']['id']}"
+    urls = data["urls"]
+    for url in urls.values():
+        response = client.get(url)
+        assert response.status_code == 200
+        assert response.headers["profile-update-interval"] == "24"
+
+    first = client.get(urls["clash"])
+    updated = client.patch(
+        admin_url, headers=admin_headers, json={"config": {"profile_update_interval_hours": 6}}
+    )
+    assert updated.status_code == 200
+    cached = client.get(urls["clash"], headers={"If-None-Match": first.headers["etag"]})
+    assert cached.status_code == 304
+    assert cached.headers["profile-update-interval"] == "6"
+
+    cleared = client.patch(
+        admin_url, headers=admin_headers, json={"config": {"profile_update_interval_hours": None}}
+    )
+    assert cleared.status_code == 200
+    for url in urls.values():
+        assert "profile-update-interval" not in client.get(url).headers
+
+
+@pytest.mark.parametrize("hours", [True, "24", 1.5, 0, -1, 2_562_048])
+def test_subscription_rejects_invalid_update_intervals(
+    client: TestClient, admin_headers: dict[str, str], hours: object
+) -> None:
+    response = client.post(
+        "/api/v1/subscriptions",
+        headers=admin_headers,
+        json={"name": "invalid", "config": {"profile_update_interval_hours": hours}},
+    )
+    assert response.status_code == 422
 
 
 def test_import_preserves_explicit_vless_flow(

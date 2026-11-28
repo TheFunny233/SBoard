@@ -34,6 +34,7 @@ const form = ref({
   tag_ids: [] as string[],
   group_name: 'Proxy',
   include_auto: true,
+  profile_update_interval_hours: null as number | null,
 })
 
 async function load(): Promise<void> {
@@ -67,6 +68,7 @@ function openCreate(): void {
     tag_ids: [],
     group_name: 'Proxy',
     include_auto: true,
+    profile_update_interval_hours: null,
   }
   createOpen.value = true
 }
@@ -84,6 +86,10 @@ function openEdit(subscription: Subscription): void {
       typeof subscription.config.group_name === 'string' ? subscription.config.group_name : 'Proxy',
     include_auto:
       typeof subscription.config.include_auto === 'boolean' ? subscription.config.include_auto : true,
+    profile_update_interval_hours:
+      typeof subscription.config.profile_update_interval_hours === 'number'
+        ? subscription.config.profile_update_interval_hours
+        : null,
   }
   createOpen.value = true
 }
@@ -119,6 +125,7 @@ async function saveSubscription(): Promise<void> {
         ...existingConfig.value,
         group_name: form.value.group_name,
         include_auto: form.value.include_auto,
+        profile_update_interval_hours: form.value.profile_update_interval_hours ?? null,
       },
     }
     if (editingId.value) {
@@ -310,6 +317,19 @@ onMounted(load)
             <el-checkbox v-model="form.include_auto">生成 Auto 组</el-checkbox>
           </el-form-item>
         </div>
+        <el-form-item label="订阅自动更新间隔（小时）">
+          <el-input-number
+            v-model="form.profile_update_interval_hours"
+            :min="1"
+            :max="2562047"
+            :precision="0"
+            controls-position="right"
+            placeholder="例如 24"
+          />
+          <div class="field-hint">
+            留空时由客户端设置。Clash Meta for Android 可在首次导入时采用此间隔，已导入的订阅请在手机上调整。
+          </div>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="createOpen = false">取消</el-button>
@@ -411,6 +431,7 @@ onMounted(load)
 }
 
 .field-hint {
+  flex-basis: 100%;
   margin-top: 5px;
   color: #9b9a97;
   font-size: 12px;

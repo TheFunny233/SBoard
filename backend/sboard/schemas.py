@@ -527,6 +527,15 @@ def validate_subscription_config(value: dict[str, Any]) -> dict[str, Any]:
             raise ValueError("config.test_interval must be an integer between 30 and 86400")
     if "include_auto" in value and not isinstance(value["include_auto"], bool):
         raise ValueError("config.include_auto must be a boolean")
+    update_hours = value.get("profile_update_interval_hours")
+    # Clash Meta for Android converts hours to a signed 64-bit Go duration in nanoseconds.
+    max_update_hours = (2**63 - 1) // 3_600_000_000_000
+    if update_hours is not None and (
+        type(update_hours) is not int or not 1 <= update_hours <= max_update_hours
+    ):
+        raise ValueError(
+            f"config.profile_update_interval_hours must be an integer from 1 to {max_update_hours}"
+        )
     if "rules" in value:
         rules = value["rules"]
         if (
