@@ -13,7 +13,10 @@ from sqlalchemy.orm import Session, selectinload
 
 from sboard.models import Group, Node, RuleSet, Subscription
 from sboard.services.link_options import (
+    REALITY_MLKEM_OPTION,
+    REALITY_MLKEM_PARAM,
     clash_compatibility_issues,
+    normalize_vless_reality_options,
     share_extra_params,
     ss_plugin_options,
 )
@@ -71,8 +74,7 @@ def _compact(mapping: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in mapping.items() if value is not None}
 
 
-def _apply_transport(proxy: dict[str, Any], node: Node) -> None:
-    extra = node.extra_json or {}
+def _apply_transport(proxy: dict[str, Any], node: Node, extra: dict[str, Any]) -> None:
     network = {"raw": "tcp", "websocket": "ws"}.get(node.network, node.network)
     if network in {None, "tcp"} and extra.get("header_type") == "http":
         network = "http"
@@ -80,7 +82,7 @@ def _apply_transport(proxy: dict[str, Any], node: Node) -> None:
         return
     proxy["network"] = network
     if network == "xhttp":
-        proxy["xhttp-opts"] = clash_xhttp_options(node.path, node.host, node.extra_json or {})
+        proxy["xhttp-opts"] = clash_xhttp_options(node.path, node.host, extra)
     elif network in {"ws", "httpupgrade"}:
         ws: dict[str, Any] = {}
         if node.path:
@@ -106,8 +108,7 @@ def _apply_transport(proxy: dict[str, Any], node: Node) -> None:
         }
 
 
-def _apply_tls_options(proxy: dict[str, Any], node: Node) -> None:
-    extra = node.extra_json or {}
+def _apply_tls_options(proxy: dict[str, Any], node: Node, extra: dict[str, Any]) -> None:
     for source, target in {
         "allow_insecure": "skip-cert-verify",
         "alpn": "alpn",
@@ -130,7 +131,7 @@ def _apply_tls_options(proxy: dict[str, Any], node: Node) -> None:
                     "public-key": node.public_key,
                     "short-id": node.short_id,
                     "spider-x": extra.get("spider_x"),
-                    "support-x25519mlkem768": extra.get("reality_support_x25519mlkem768", True),
+                    REALITY_MLKEM_PARAM: extra.get(REALITY_MLKEM_OPTION, True),
                 }
             )
 
@@ -142,6 +143,8 @@ def _clash_proxy(node: Node, name: str) -> dict[str, Any] | None:
     common = {"name": name, "server": node.address, "port": node.port}
 
     if node.protocol == "vless":
+        if node.security == "reality":
+            extra = normalize_vless_reality_options(extra)
         proxy = _compact(
             {
                 **common,
@@ -157,8 +160,8 @@ def _clash_proxy(node: Node, name: str) -> dict[str, Any] | None:
                 else extra.get("client_fingerprint"),
             }
         )
-        _apply_tls_options(proxy, node)
-        _apply_transport(proxy, node)
+        _apply_tls_options(proxy, node, extra)
+        _apply_transport(proxy, node, extra)
         return proxy
 
     if node.protocol == "vmess":
@@ -174,8 +177,8 @@ def _clash_proxy(node: Node, name: str) -> dict[str, Any] | None:
                 "servername": node.sni,
             }
         )
-        _apply_tls_options(proxy, node)
-        _apply_transport(proxy, node)
+        _apply_tls_options(proxy, node, extra)
+        _apply_transport(proxy, node, extra)
         return proxy
 
     if node.protocol == "trojan":
@@ -189,8 +192,8 @@ def _clash_proxy(node: Node, name: str) -> dict[str, Any] | None:
                 "skip-cert-verify": bool(extra.get("allow_insecure", False)),
             }
         )
-        _apply_tls_options(proxy, node)
-        _apply_transport(proxy, node)
+        _apply_tls_options(proxy, node, extra)
+        _apply_transport(proxy, node, extra)
         return proxy
 
     if node.protocol in {"ss", "ss2022"}:
@@ -229,7 +232,7 @@ def _clash_proxy(node: Node, name: str) -> dict[str, Any] | None:
                 },
             }
         )
-        _apply_tls_options(proxy, node)
+        _apply_tls_options(proxy, node, extra)
         return proxy
 
     if node.protocol == "tuic":
@@ -247,7 +250,7 @@ def _clash_proxy(node: Node, name: str) -> dict[str, Any] | None:
                 "reduce-rtt": extra.get("reduce_rtt"),
             }
         )
-        _apply_tls_options(proxy, node)
+        _apply_tls_options(proxy, node, extra)
         return proxy
     return None
 
@@ -453,6 +456,12 @@ def _share_security(node: Node) -> str:
 def _tls_share_params(node: Node) -> dict[str, Any]:
     extra = node.extra_json or {}
     params = share_extra_params(extra)
+    if (
+        REALITY_MLKEM_OPTION in extra
+        and node.protocol == "vless"
+        and _share_security(node) == "reality"
+    ):
+        params[REALITY_MLKEM_PARAM] = str(extra[REALITY_MLKEM_OPTION]).lower()
     params.update(
         _compact(
             {

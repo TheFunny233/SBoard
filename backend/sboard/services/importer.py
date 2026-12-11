@@ -6,7 +6,13 @@ import re
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from sboard.services.link_options import certificate_pin, validate_finalmask
+from sboard.services.link_options import (
+    REALITY_MLKEM_OPTION,
+    REALITY_MLKEM_PARAM,
+    certificate_pin,
+    normalize_vless_reality_options,
+    validate_finalmask,
+)
 from sboard.services.xhttp import validate_xhttp_extra
 
 
@@ -197,6 +203,13 @@ def _parse_standard_uri(
         }
     )
     node["extra"] = {key: value for key, value in node["extra"].items() if value}
+    if protocol == "vless" and security == "reality" and REALITY_MLKEM_PARAM in query:
+        extra = normalize_vless_reality_options(node["extra"])
+        if REALITY_MLKEM_OPTION not in extra:
+            raise ImportParseError(f"{REALITY_MLKEM_PARAM} must be a single boolean")
+        if not extra["share_params"]:
+            del extra["share_params"]
+        node["extra"] = extra
     encryption = _first(query, "encryption")
     if encryption and encryption != "none":
         node["extra"]["encryption"] = encryption

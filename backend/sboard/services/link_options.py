@@ -8,6 +8,25 @@ import re
 from typing import Any
 from urllib.parse import parse_qs
 
+REALITY_MLKEM_PARAM = "support-x25519mlkem768"
+REALITY_MLKEM_OPTION = "reality_support_x25519mlkem768"
+
+
+def normalize_vless_reality_options(extra: dict[str, Any]) -> dict[str, Any]:
+    """Read the ML-KEM option from links stored before the importer recognized it."""
+    params = extra.get("share_params") or {}
+    values = params.get(REALITY_MLKEM_PARAM)
+    if not values or len(values) != 1:
+        return extra
+    value = values[0].lower()
+    if value not in {"true", "false", "1", "0"}:
+        return extra
+    return {
+        **extra,
+        REALITY_MLKEM_OPTION: extra.get(REALITY_MLKEM_OPTION, value in {"true", "1"}),
+        "share_params": {key: items for key, items in params.items() if key != REALITY_MLKEM_PARAM},
+    }
+
 
 def certificate_pin(value: str) -> str:
     """Accept the hex URI format and Xray/3x-ui's base64 SHA-256 format."""
@@ -126,6 +145,8 @@ def clash_compatibility_issues(
         issues.append("VMess 含尚未转换的扩展字段；已保留在分享链接和 JSON 备份中")
     if len(pins) > 1:
         issues.append("Clash 的 fingerprint 只能设置一个证书指纹，无法转换多个证书 pin")
+    if protocol == "vless" and security == "reality":
+        extra = normalize_vless_reality_options(extra)
     unknown = sorted(set(extra.get("share_params") or {}) - {"remarks", "remark", "group"})
     if unknown:
         issues.append(f"Clash 尚未转换参数 {', '.join(unknown)}；已保留在分享链接和 JSON 备份中")

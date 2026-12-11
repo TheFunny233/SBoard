@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from sboard.config import get_settings
 from sboard.models import Agent, Node, Subscription
 from sboard.schemas import AgentRead, NodeRead, SubscriptionRead
+from sboard.services.link_options import normalize_vless_reality_options
 
 
 def _aware(value: datetime) -> datetime:
@@ -78,6 +79,9 @@ def external_node_status(node: Node) -> str:
 
 
 def node_to_read(node: Node) -> NodeRead:
+    extra = node.extra_json or {}
+    if node.protocol == "vless" and node.security == "reality":
+        extra = normalize_vless_reality_options(extra)
     return NodeRead(
         id=node.id,
         source_type=node.source_type,
@@ -104,7 +108,7 @@ def node_to_read(node: Node) -> NodeRead:
         include_in_main_group=node.include_in_main_group,
         include_in_auto_group=node.include_in_auto_group,
         sort_order=node.sort_order,
-        extra=node.extra_json or {},
+        extra=extra,
         group_ids=[group.id for group in node.groups],
         tag_ids=[tag.id for tag in node.tags],
         online_status=node_online_status(node),

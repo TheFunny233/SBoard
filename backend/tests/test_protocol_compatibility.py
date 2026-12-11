@@ -299,7 +299,14 @@ def test_finalmask_import_backup_and_clash_warning(client, admin_headers):
 
 
 @pytest.mark.parametrize(
-    "params", [{"fm": "[]"}, {"fm": '{"tcp":{}}'}, {"fm": "invalid"}, {"pinSHA256": "bad-pin"}]
+    "params",
+    [
+        {"fm": "[]"},
+        {"fm": '{"tcp":{}}'},
+        {"fm": "invalid"},
+        {"pinSHA256": "bad-pin"},
+        {"security": "reality", "pbk": KEY, "support-x25519mlkem768": "invalid"},
+    ],
 )
 def test_invalid_options_atomic_import(client, admin_headers, params):
     result = client.post(
@@ -331,6 +338,50 @@ def test_unknown_options_are_retained_and_warned(client, admin_headers):
     query = parse_qs(urlsplit(share_link(node, "test")).query)
     assert query["future_option"] == ["required-handshake"]
     assert query["mode"] == ["multi"]
+
+
+@pytest.mark.parametrize(
+    "value, enabled", [("true", True), ("false", False), ("1", True), ("0", False)]
+)
+def test_vless_reality_mlkem_link_import_and_clash_subscription(
+    client, admin_headers, value, enabled
+):
+    option = "support-x25519mlkem768"
+    link = uri(
+        type="tcp",
+        security="reality",
+        pbk=KEY,
+        fp="chrome",
+        flow="xtls-rprx-vision",
+        sni="example.com",
+        **{option: value},
+    )
+    imported = client.post(
+        "/api/v1/nodes/import",
+        headers=admin_headers,
+        json={"mode": "commit", "links": [link]},
+    ).json()
+    assert imported["created"] == 1
+    assert imported["items"][0]["warning"] is None
+    assert imported["items"][0]["node"]["extra"]["reality_support_x25519mlkem768"] is enabled
+
+    token = client.post(
+        "/api/v1/subscriptions", headers=admin_headers, json={"name": "Vision"}
+    ).json()["token"]
+    config = yaml.safe_load(client.get(f"/subscribe/clash/{token}").text)
+    assert config["proxies"][0]["reality-opts"][option] is enabled
+    assert node_from_link(share_link(node_from_link(link), "Vision")).extra_json[
+        "reality_support_x25519mlkem768"
+    ] is enabled
+
+
+def test_legacy_vless_reality_mlkem_share_param_is_applied():
+    option = "support-x25519mlkem768"
+    node = node_from_link(uri(security="reality", pbk=KEY, sni="example.com"))
+    node.extra_json["share_params"] = {option: ["false"]}
+    assert _clash_proxy(node, "Vision")["reality-opts"][option] is False
+    assert parse_qs(urlsplit(share_link(node, "Vision")).query)[option] == ["false"]
+    assert node.extra_json["share_params"] == {option: ["false"]}
 
 
 def test_supported_protocol_matrix_loads_in_mihomo(tmp_path):
